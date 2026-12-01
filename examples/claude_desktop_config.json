@@ -1,0 +1,18 @@
+{
+  "mcpServers": {
+    "novaforge": {
+      "command": "python",
+      "args": [
+        "-m",
+        "novaforge_mcp",
+        "--transport",
+        "stdio"
+      ],
+      "env": {
+        "PYTHONPATH": "D:\\tools\\novaforge-mcp",
+        "NOVAFORGE_MCP_WORKSPACE": "D:\\NovaForge",
+        "NOVAFORGE_MCP_ALLOW_EXEC": "1"
+      }
+    }
+  }
+}

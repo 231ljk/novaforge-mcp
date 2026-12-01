@@ -1,0 +1,16 @@
+{
+  "name": "novaforge-mcp",
+  "command": "C:\\Users\\<you>\\AppData\\Local\\Programs\\Python\\Python313\\python.exe",
+  "args": [
+    "-m",
+    "novaforge_mcp",
+    "--transport",
+    "stdio"
+  ],
+  "cwd": "D:\\tools\\novaforge-mcp",
+  "env": {
+    "PYTHONPATH": "D:\\tools\\novaforge-mcp",
+    "NOVAFORGE_MCP_WORKSPACE": "D:\\NovaForge",
+    "NOVAFORGE_MCP_ALLOW_EXEC": "1"
+  }
+}

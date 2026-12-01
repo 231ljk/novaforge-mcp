@@ -1,0 +1,58 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-09-29/server.schema.json",
+  "name": "io.github.231ljk/novaforge-mcp",
+  "description": "NovaForge MCP server: sandboxed code workspace, scaffold generation, allowlisted build commands and Home Assistant device control for cross-device AI agents.",
+  "version": "0.1.0",
+  "repository": {
+    "url": "https://github.com/231ljk/novaforge-mcp",
+    "source": "github"
+  },
+  "packages": [
+    {
+      "registryType": "pypi",
+      "identifier": "novaforge-mcp",
+      "version": "0.1.0",
+      "runtimeHint": "uvx",
+      "transport": {
+        "type": "stdio"
+      },
+      "packageArguments": [
+        {
+          "type": "positional",
+          "value": "--transport",
+          "valueHint": "stdio"
+        }
+      ],
+      "environmentVariables": [
+        {
+          "name": "NOVAFORGE_MCP_WORKSPACE",
+          "description": "Sandbox root for file tools",
+          "isRequired": false
+        },
+        {
+          "name": "NOVAFORGE_HA_URL",
+          "description": "Home Assistant base URL",
+          "isRequired": false
+        },
+        {
+          "name": "NOVAFORGE_HA_TOKEN",
+          "description": "Home Assistant long-lived token",
+          "isRequired": false,
+          "isSecret": true
+        },
+        {
+          "name": "NOVAFORGE_MCP_ALLOW_EXEC",
+          "description": "1 enables allowlisted command execution",
+          "isRequired": false
+        },
+        {
+          "name": "NOVAFORGE_MCP_TOKEN",
+          "description": "Bearer token required by the HTTP transport",
+          "isRequired": false,
+          "isSecret": true
+        }
+      ]
+    }
+  ],
+  "websiteUrl": "https://231ljk.github.io/NovaForge-Studio/mcp.html"
+}

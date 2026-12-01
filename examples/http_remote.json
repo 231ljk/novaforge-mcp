@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "novaforge-remote": {
+      "type": "http",
+      "url": "http://127.0.0.1:8737/mcp",
+      "headers": {
+        "Authorization": "Bearer <NOVAFORGE_MCP_TOKEN>"
+      }
+    }
+  }
+}

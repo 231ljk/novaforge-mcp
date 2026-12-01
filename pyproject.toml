@@ -1,0 +1,30 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "novaforge-mcp"
+version = "0.1.0"
+description = "Zero-dependency MCP server for cross-device AI agents: sandboxed workspace, scaffolding, allowlisted builds, Home Assistant control."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "NovaForge" }]
+keywords = ["mcp", "model-context-protocol", "ai", "agent", "home-assistant", "novaforge"]
+classifiers = [
+  "Programming Language :: Python :: 3",
+  "License :: OSI Approved :: MIT License",
+  "Operating System :: OS Independent",
+]
+dependencies = []
+
+[project.urls]
+Homepage = "https://github.com/231ljk/novaforge-mcp"
+Repository = "https://github.com/231ljk/novaforge-mcp"
+Documentation = "https://231ljk.github.io/NovaForge-Studio/mcp.html"
+
+[project.scripts]
+novaforge-mcp = "novaforge_mcp.__main__:main"
+
+[tool.setuptools]
+packages = ["novaforge_mcp"]
