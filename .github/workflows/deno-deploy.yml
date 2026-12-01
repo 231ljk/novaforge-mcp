@@ -1,0 +1,31 @@
+name: Deploy remote MCP (Deno Deploy)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "deploy/deno/**"
+      - ".github/workflows/deno-deploy.yml"
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Deno
+        uses: denoland/setup-deno@v1
+        with:
+          deno-version: v1.x
+
+      - name: Install deployctl
+        run: deno install -A -g jsr:@deno/deployctl
+
+      - name: Deploy
+        run: deployctl deploy --project=novaforge-mcp --prod deploy/deno/main.ts
+        env:
+          DENO_DEPLOY_TOKEN: ${{ secrets.DENO_DEPLOY_TOKEN }}
