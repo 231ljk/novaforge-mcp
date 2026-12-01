@@ -11,7 +11,7 @@ import urllib.request
 from pathlib import Path
 from typing import Any, Dict, List
 
-from . import config
+from . import config, skills
 from .security import ToolError, redact, resolve_in_workspace, truncate
 
 TEXT_SUFFIXES = {
@@ -260,6 +260,21 @@ def kb_search(args: Dict[str, Any]) -> Dict[str, Any]:
     return {"query": query, "root": str(root), "count": len(hits), "hits": hits}
 
 
+# --------------------------------------------------------------------------
+# Official skill library
+# --------------------------------------------------------------------------
+def skill_list(args: Dict[str, Any]) -> Dict[str, Any]:
+    return skills.skill_list(args)
+
+
+def skill_get(args: Dict[str, Any]) -> Dict[str, Any]:
+    return skills.skill_get(args)
+
+
+def skill_search(args: Dict[str, Any]) -> Dict[str, Any]:
+    return skills.skill_search(args)
+
+
 DISPATCH = {
     "workspace.list": workspace_list,
     "code.write": code_write,
@@ -270,6 +285,9 @@ DISPATCH = {
     "device.set": device_set,
     "ha.call_service": ha_call_service,
     "kb.search": kb_search,
+    "skill.list": skill_list,
+    "skill.get": skill_get,
+    "skill.search": skill_search,
 }
 
 

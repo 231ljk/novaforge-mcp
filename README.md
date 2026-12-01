@@ -17,7 +17,7 @@
 | 能力 | 说明 |
 | --- | --- |
 | 双传输 | `stdio`（桌面客户端首选）与 Streamable HTTP（`POST /mcp`，远程 / 容器 / 网关） |
-| 9 个工具 | 工作区读写、脚手架、白名单命令、HA 设备读写、文档全文检索 |
+| 12 个工具 | 工作区读写、脚手架、白名单命令、HA 设备读写、文档全文检索、官方技能库 |
 | 路径沙箱 | 所有文件操作 `resolve` 后必须落在工作区内，`../` 逃逸直接拒绝 |
 | 敏感路径拦截 | `.ssh` `.gnupg` `.aws` `.kube` `.git` `.svn` `.env` `credentials` `secrets` 等一律拒写 |
 | 命令白名单 | `code.run` 默认关闭，开启后首个 token 必须命中白名单 |
@@ -87,6 +87,7 @@ HTTP 模式路由：
 | --- | --- | --- |
 | `D:\\tools\\novaforge-mcp` | 本仓库克隆到本机后的目录（含 `novaforge_mcp/` 包） | 已 `pip install` 时可删掉这一行 |
 | `D:\\NovaForge` | 工作区沙箱根目录 | 所有文件工具都被限制在这里 |
+| `NOVAFORGE_SKILLS_DIR` | 官方技能库根目录（默认取仓库内 `skills/`） |
 | `NOVAFORGE_MCP_ALLOW_EXEC` | `1` 允许白名单命令执行，默认 `0` | 不跑构建就填 `0` |
 | `command: "python"` | 解释器 | 不在 PATH 时写绝对路径，如 `C:\\...\\python.exe` |
 
@@ -130,7 +131,7 @@ Windows 上如果 `command` 是 `npx` / `uvx` 这类 `.cmd` 脚本，需要用 `
 - macOS：`~/Library/Application Support/Claude/claude_desktop_config.json`
 
 把上面的 `mcpServers` 整段贴进去，保存后完全退出（托盘里也退）再重开。
-在对话框的工具图标里能看到 `novaforge` 及其 9 个工具即接入成功。
+在对话框的工具图标里能看到 `novaforge` 及其 12 个工具即接入成功。
 
 ### 3. Cursor
 
@@ -179,7 +180,7 @@ Marvis 用显式 config 注册私有服务端，等价写法：
 }
 ```
 
-注册后状态应为 `authenticated`，`tools/list` 返回 9 个工具。
+注册后状态应为 `authenticated`，`tools/list` 返回 12 个工具。
 `cwd` 与 `PYTHONPATH` 都指向仓库目录，是因为 `python -m` 需要在 `sys.path` 上找到 `novaforge_mcp` 包。
 
 ### 8. 微信开发者工具（AI 助手）
@@ -204,6 +205,32 @@ curl -s http://127.0.0.1:8737/mcp \
   -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
 ```
 
+## 官方技能库
+
+仓库里的 `skills/` 是官方自创技能集合，面向**所有 AI**：只要客户端能连 MCP，就能用上技能，不要求客户端原生支持 Skills。
+
+| 技能 | 用途 |
+|---|---|
+| `novaforge-mcp-server` | 开发与扩展 MCP 服务端：工具契约、双传输、沙箱、白名单、冒烟测试 |
+| `novaforge-ha-integration` | Home Assistant 自定义集成：config flow、coordinator、实体映射、HACS |
+| `novaforge-esp32-firmware` | ESP32 固件：PlatformIO、mDNS 发现、直连、OTA、烧录排障 |
+| `novaforge-android-build` | 安卓构建与签名：Chaquopy 打包、内存降配、lint 关闭、apksigner |
+| `novaforge-site-maintain` | 官网维护：新增页面、导航同步、下载直链、Pages 部署核验 |
+| `novaforge-client-setup` | 9 类 AI 客户端的接入配置与排错 |
+| `novaforge-brand` | 品牌与文案规范：配色、字体、语气、页面结构 |
+
+调用方式：
+
+```json
+{"name": "skill.list",   "arguments": {}}
+{"name": "skill.get",    "arguments": {"name": "novaforge-esp32-firmware"}}
+{"name": "skill.search", "arguments": {"query": "OTA", "limit": 10}}
+```
+
+也可走 resources：`resources/list` 返回 `skill://<name>/SKILL.md`，`resources/read` 取正文，只支持资源的客户端同样可用。
+
+原生支持技能的客户端（Claude Code / Claude Desktop）可直接把 `skills/<name>/` 复制到 `~/.claude/skills/`，或用 `NOVAFORGE_SKILLS_DIR` 指向本仓库的 `skills/`。技能体例见 [skills/README.md](skills/README.md)。
+
 ## 工具清单
 
 | 工具 | 作用 | 关键参数 |
@@ -217,6 +244,12 @@ curl -s http://127.0.0.1:8737/mcp \
 | `device.set` | 开关 / 亮度控制 | `entity_id`、`action`（`on` / `off` / `toggle` / `level`）、`value` |
 | `ha.call_service` | 调任意 HA 服务 | `domain`、`service`、`data` |
 | `kb.search` | 工作区文档与源码全文检索 | `query`、`path`、`limit`（≤50） |
+| `skill.list` | 列出官方技能库 | `query`、`tag` |
+| `skill.get` | 读取某个技能的完整正文 | `name`、`path`、`max_chars` |
+| `skill.search` | 在全部技能正文里检索 | `query`（≥2 字符）、`limit`（≤50） |
+| `skill.list` | 列出官方技能库 | `query`、`tag` |
+| `skill.get` | 读取某个技能的完整正文 | `name`、`path`、`max_chars` |
+| `skill.search` | 在全部技能正文里检索 | `query`（≥2 字符）、`limit`（≤50） |
 
 ## 环境变量
 
@@ -250,7 +283,8 @@ novaforge-mcp/
 │  ├─ __main__.py      # CLI 入口：--transport / --host / --port / --workspace / --describe
 │  ├─ protocol.py      # JSON-RPC 2.0 与 MCP 方法分发
 │  ├─ transports.py    # stdio 行式 JSON + ThreadingHTTPServer
-│  ├─ tool_specs.py    # 9 个工具的 JSON Schema
+│  ├─ tool_specs.py    # 12 个工具的 JSON Schema
+│  ├─ skills.py        # 官方技能库：发现、读取、检索
 │  ├─ tools.py         # 工具实现
 │  ├─ security.py      # 路径沙箱、脱敏、截断
 │  └─ config.py        # 环境变量配置

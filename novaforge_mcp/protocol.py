@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from typing import Any, Dict
 
-from . import __version__, config
+from . import __version__, config, skills
 from .security import ToolError, truncate
 from .tool_specs import TOOLS
 from .tools import call_tool
@@ -47,7 +47,9 @@ class NovaForgeServer:
             "serverInfo": {"name": self.name, "version": self.version},
             "instructions": (
                 "NovaForge MCP server: workspace code generation, sandboxed command "
-                "execution and Home Assistant device control. All file paths are "
+                "execution, Home Assistant device control and the official NovaForge "
+                "skill library. Call skill.list to see available skills and skill.get "
+                "to load one before improvising a procedure. All file paths are "
                 "confined to the configured workspace sandbox."
             ),
         }
@@ -76,7 +78,25 @@ class NovaForgeServer:
         }
 
     def list_resources(self) -> Dict[str, Any]:
-        return {"resources": []}
+        try:
+            return skills.list_resources()
+        except Exception:  # noqa: BLE001 - resource listing must never break init
+            return {"resources": []}
+
+    def read_resource(self, params: Dict[str, Any]) -> Dict[str, Any]:
+        uri = params.get("uri")
+        if not isinstance(uri, str):
+            raise ToolError("resource uri is required")
+        payload = skills.read_resource(uri)
+        return {
+            "contents": [
+                {
+                    "uri": uri,
+                    "mimeType": "text/markdown",
+                    "text": payload["content"],
+                }
+            ]
+        }
 
     # -- dispatcher --------------------------------------------------------
     def handle(self, message: Dict[str, Any]) -> Dict[str, Any] | None:
@@ -99,6 +119,7 @@ class NovaForgeServer:
             "tools/list": lambda _p: self.list_tools(),
             "tools/call": self.call_tool,
             "resources/list": lambda _p: self.list_resources(),
+            "resources/read": self.read_resource,
         }
         fn = handlers.get(method)
         if fn is None:
@@ -133,6 +154,8 @@ class NovaForgeServer:
             "version": self.version,
             "protocol": PROTOCOL_VERSION,
             "tools": [t["name"] for t in TOOLS],
+            "skills": [s["name"] for s in skills.iter_skills()],
+            "skills_root": str(skills.skills_root()),
             "workspace": str(config.DEFAULT_WORKSPACE),
             "ha_bridge": bool(config.HA_URL and config.HA_TOKEN),
             "exec_enabled": config.ALLOW_EXEC,

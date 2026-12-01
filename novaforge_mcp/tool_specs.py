@@ -121,4 +121,49 @@ TOOLS: List[Dict[str, Any]] = [
             "additionalProperties": False,
         },
     },
+    {
+        "name": "skill.list",
+        "description": (
+            "List the official NovaForge skill library: curated procedures for firmware, "
+            "Home Assistant, MCP servers, Android builds, site maintenance and client setup."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "query": {"type": "string", "description": "Optional keyword filter on name/title/description."},
+                "tag": {"type": "string", "description": "Optional exact tag filter, e.g. mcp or esp32."},
+            },
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "skill.get",
+        "description": (
+            "Load the full Markdown instructions of one official skill. Returns the SKILL.md "
+            "body plus the list of bundled files, so any AI client can follow the procedure."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "name": {"type": "string", "description": "Skill name, e.g. novaforge-mcp-server."},
+                "path": {"type": "string", "description": "Optional extra file inside the skill directory (default: SKILL.md)."},
+                "max_chars": {"type": "integer", "minimum": 1, "maximum": 200000, "description": "Optional truncation limit for the returned content."},
+            },
+            "required": ["name"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "skill.search",
+        "description": "Full-text search across all official skill bodies; returns matching lines with skill name and line number.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "query": {"type": "string", "minLength": 2},
+                "limit": {"type": "integer", "minimum": 1, "maximum": 50, "default": 10},
+            },
+            "required": ["query"],
+            "additionalProperties": False,
+        },
+    },
 ]

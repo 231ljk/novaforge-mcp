@@ -51,7 +51,8 @@ def main() -> int:
 
     tools = srv.handle({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
     names = [t["name"] for t in tools["result"]["tools"]]
-    check("tools/list exposes 9 tools", len(names) == 9, str(names))
+    check("tools/list exposes 12 tools", len(names) == 12, str(names))
+    check("skill tools are exposed", {"skill.list", "skill.get", "skill.search"} <= set(names), str(names))
 
     notif = srv.handle({"jsonrpc": "2.0", "method": "notifications/initialized"})
     check("notification returns no response", notif is None)
@@ -107,7 +108,7 @@ def main() -> int:
     )
     with urllib.request.urlopen(req, timeout=5) as r:
         body = json.loads(r.read().decode("utf-8"))
-    check("POST /mcp tools/list", len(body["result"]["tools"]) == 9)
+    check("POST /mcp tools/list", len(body["result"]["tools"]) == 12)
 
     notif_req = urllib.request.Request(
         f"{base}/mcp",
@@ -125,6 +126,41 @@ def main() -> int:
         check("unknown route -> 404", exc.code == 404)
 
     httpd.shutdown()
+
+    # --- official skill library ------------------------------------------
+    s_list = srv.handle({"jsonrpc": "2.0", "id": 90, "method": "tools/call",
+                         "params": {"name": "skill.list", "arguments": {}}})
+    listed = json.loads(s_list["result"]["content"][0]["text"])
+    check("skill.list returns skills", listed["count"] >= 6, str(listed.get("count")))
+
+    s_get = srv.handle({"jsonrpc": "2.0", "id": 91, "method": "tools/call",
+                        "params": {"name": "skill.get",
+                                   "arguments": {"name": "novaforge-mcp-server"}}})
+    body_text = json.loads(s_get["result"]["content"][0]["text"])
+    check("skill.get returns markdown", "# NovaForge MCP" in body_text["content"])
+    check("skill.get lists bundled files", "SKILL.md" in body_text["files"])
+
+    s_bad = srv.handle({"jsonrpc": "2.0", "id": 92, "method": "tools/call",
+                        "params": {"name": "skill.get", "arguments": {"name": "../etc/passwd"}}})
+    check("skill.get rejects bad name", s_bad["result"]["isError"] is True)
+
+    s_esc = srv.handle({"jsonrpc": "2.0", "id": 93, "method": "tools/call",
+                        "params": {"name": "skill.get",
+                                   "arguments": {"name": "novaforge-brand", "path": "../../../README.md"}}})
+    check("skill.get blocks path escape", s_esc["result"]["isError"] is True)
+
+    s_search = srv.handle({"jsonrpc": "2.0", "id": 94, "method": "tools/call",
+                           "params": {"name": "skill.search", "arguments": {"query": "mDNS"}}})
+    found = json.loads(s_search["result"]["content"][0]["text"])
+    check("skill.search finds hits", found["count"] >= 1, str(found.get("count")))
+
+    res = srv.handle({"jsonrpc": "2.0", "id": 95, "method": "resources/list"})
+    uris = [r["uri"] for r in res["result"]["resources"]]
+    check("resources/list exposes skills", any(u.startswith("skill://") for u in uris), str(uris[:2]))
+
+    res_read = srv.handle({"jsonrpc": "2.0", "id": 96, "method": "resources/read",
+                           "params": {"uri": "skill://novaforge-brand/SKILL.md"}})
+    check("resources/read returns body", "# NovaForge 品牌" in res_read["result"]["contents"][0]["text"])
 
     print(f"\n{PASS} passed, {FAIL} failed")
     return 0 if FAIL == 0 else 1

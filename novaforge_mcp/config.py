@@ -42,5 +42,16 @@ EXEC_ALLOWLIST = {
     "adb", "cmake", "make", "esptool.py", "platformio",
 }
 
+# Official skill library. Looked up in order: explicit override, packaged copy,
+# repository root (source checkout).
+_PACKAGE_DIR = Path(__file__).resolve().parent
+SKILLS_DIR_CANDIDATES = [
+    os.environ.get("NOVAFORGE_SKILLS_DIR") or "",
+    str(_PACKAGE_DIR / "skills"),
+    str(_PACKAGE_DIR.parent / "skills"),
+]
+SKILLS_DIR_CANDIDATES = [c for c in SKILLS_DIR_CANDIDATES if c]
+SKILLS_DIR = SKILLS_DIR_CANDIDATES[-1]
+
 MAX_WRITE_BYTES = 2 * 1024 * 1024
 MAX_OUTPUT_CHARS = 20000
