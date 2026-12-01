@@ -97,20 +97,8 @@ const TOOLS = [
       additionalProperties: false,
     },
   },
-  {
-    name: "docs.list",
-    description: "列出开放平台上的接入文档入口（按客户端与接入方式）。",
-    inputSchema: { type: "object", properties: {}, additionalProperties: false },
-  },
 ] as const;
 
-const DOC_ENTRIES = [
-  { id: "remote", title: "远程接入（推荐）", url: "https://231ljk.github.io/NovaForge-Studio/mcp.html#quickstart", note: "客户端只填 URL，不下载任何文件" },
-  { id: "clients", title: "客户端逐项配置", url: "https://231ljk.github.io/NovaForge-Studio/mcp.html#clients", note: "Claude Code / Cursor / VS Code / ChatGPT / 豆包等" },
-  { id: "tools", title: "工具清单", url: "https://231ljk.github.io/NovaForge-Studio/mcp.html#tools", note: "12 个工具的入参与用途" },
-  { id: "skills", title: "官方技能库", url: "https://231ljk.github.io/NovaForge-Studio/skills.html", note: "7 个官方 SKILL.md" },
-  { id: "selfhost", title: "本地自托管（开发用）", url: "https://github.com/231ljk/novaforge-mcp", note: "只有改服务端代码时才需要" },
-];
 
 async function callTool(name: string, args: Record<string, unknown>) {
   if (name === "skill.list") {
@@ -132,9 +120,6 @@ async function callTool(name: string, args: Record<string, unknown>) {
     const md = await readSkill(n);
     if (!md) throw new Error("skill not found: " + n);
     return { content: [{ type: "text", text: md }] };
-  }
-  if (name === "docs.list") {
-    return { content: [{ type: "text", text: JSON.stringify({ docs: DOC_ENTRIES }, null, 2) }] };
   }
   throw new Error("unknown tool: " + name);
 }
