@@ -6,7 +6,6 @@ on:
     paths:
       - "deploy/deno/main.ts"
       - "deploy/deno/deno.json"
-      - ".github/workflows/deno-deploy.yml"
   workflow_dispatch:
 
 jobs:
@@ -18,15 +17,30 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Check deploy token
+        id: token
+        env:
+          DENO_DEPLOY_TOKEN: ${{ secrets.DENO_DEPLOY_TOKEN }}
+        run: |
+          if [ -n "$DENO_DEPLOY_TOKEN" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::DENO_DEPLOY_TOKEN 未配置，跳过远程部署。到 Deno Deploy 生成 token 并写入仓库 Secrets 后即可自动上线。"
+          fi
+
       - name: Setup Deno
+        if: steps.token.outputs.ready == 'true'
         uses: denoland/setup-deno@v1
         with:
           deno-version: v1.x
 
       - name: Install deployctl
+        if: steps.token.outputs.ready == 'true'
         run: deno install -A -g jsr:@deno/deployctl
 
       - name: Deploy
+        if: steps.token.outputs.ready == 'true'
         run: deployctl deploy --project=novaforge-mcp --prod deploy/deno/main.ts
         env:
           DENO_DEPLOY_TOKEN: ${{ secrets.DENO_DEPLOY_TOKEN }}
