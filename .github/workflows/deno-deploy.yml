@@ -4,7 +4,8 @@ on:
   push:
     branches: [main]
     paths:
-      - "deploy/deno/**"
+      - "deploy/deno/main.ts"
+      - "deploy/deno/deno.json"
       - ".github/workflows/deno-deploy.yml"
   workflow_dispatch:
 
