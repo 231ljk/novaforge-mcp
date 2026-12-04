@@ -1,0 +1,87 @@
+{
+  "pack": "novaforge-skills",
+  "version": "1.0.0",
+  "updated": "2026-12-04",
+  "license": "MIT",
+  "homepage": "https://231ljk.github.io/NovaForge-Studio/skills.html",
+  "download": "https://231ljk.github.io/NovaForge-Studio/downloads/novaforge-skills-1.0.0.zip",
+  "install_guide": "https://231ljk.github.io/NovaForge-Studio/skills-pack/INSTALL.md",
+  "repo": "https://github.com/231ljk/novaforge-mcp",
+  "load_into_project": {
+    "target_dir": "novaforge-skills/skills/",
+    "instruction": "读取本文件的 skills[].path 后按需读取 SKILL.md 全文，按其中「工作流程」执行、「校验清单」自查。"
+  },
+  "scope": "只收代码类中心技能：固件、集成、服务端、安卓构建、测试校验。",
+  "skills": [
+    {
+      "name": "novaforge-esp32-firmware",
+      "title": "ESP32 固件",
+      "description": "ESP32 固件开发与烧录：PlatformIO 工程、mDNS 发现、直连、OTA、日志与看门狗、烧录排障。",
+      "version": "1.0.0",
+      "tags": [
+        "esp32",
+        "platformio",
+        "iot",
+        "firmware"
+      ],
+      "path": "skills/novaforge-esp32-firmware/SKILL.md",
+      "source": "https://github.com/231ljk/novaforge-mcp/blob/main/skills/novaforge-esp32-firmware/SKILL.md"
+    },
+    {
+      "name": "novaforge-ha-integration",
+      "title": "Home Assistant 集成",
+      "description": "Home Assistant 自定义集成开发：custom_components、config flow、数据协调、发现、实体映射、HACS 发布。",
+      "version": "1.0.0",
+      "tags": [
+        "home-assistant",
+        "hacs",
+        "integration",
+        "python"
+      ],
+      "path": "skills/novaforge-ha-integration/SKILL.md",
+      "source": "https://github.com/231ljk/novaforge-mcp/blob/main/skills/novaforge-ha-integration/SKILL.md"
+    },
+    {
+      "name": "novaforge-mcp-server",
+      "title": "MCP 服务端开发",
+      "description": "开发或排查 NovaForge MCP 服务端：新增 JSON-RPC 工具、改 stdio/HTTP 传输、沙箱与命令白名单、冒烟测试、客户端接入。",
+      "version": "1.0.0",
+      "tags": [
+        "mcp",
+        "json-rpc",
+        "python",
+        "tool-server"
+      ],
+      "path": "skills/novaforge-mcp-server/SKILL.md",
+      "source": "https://github.com/231ljk/novaforge-mcp/blob/main/skills/novaforge-mcp-server/SKILL.md"
+    },
+    {
+      "name": "novaforge-android-build",
+      "title": "安卓构建",
+      "description": "安卓构建与签名：Chaquopy 打包、Gradle 内存降配、lint 关闭、签名与产物校验。",
+      "version": "1.0.0",
+      "tags": [
+        "android",
+        "gradle",
+        "apk",
+        "chaquopy"
+      ],
+      "path": "skills/novaforge-android-build/SKILL.md",
+      "source": "https://github.com/231ljk/novaforge-mcp/blob/main/skills/novaforge-android-build/SKILL.md"
+    },
+    {
+      "name": "novaforge-testing",
+      "title": "测试与校验",
+      "description": "提交前验证 NovaForge 各产物：MCP 冒烟测试、JSON-RPC 协议兼容、构建产物校验、云端与站点线上核验、CI 门禁。",
+      "version": "1.0.0",
+      "tags": [
+        "testing",
+        "smoke-test",
+        "ci",
+        "verification"
+      ],
+      "path": "skills/novaforge-testing/SKILL.md",
+      "source": "https://github.com/231ljk/novaforge-mcp/blob/main/skills/novaforge-testing/SKILL.md"
+    }
+  ]
+}
