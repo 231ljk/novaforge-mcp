@@ -131,7 +131,7 @@ def main() -> int:
     s_list = srv.handle({"jsonrpc": "2.0", "id": 90, "method": "tools/call",
                          "params": {"name": "skill.list", "arguments": {}}})
     listed = json.loads(s_list["result"]["content"][0]["text"])
-    check("skill.list returns skills", listed["count"] >= 6, str(listed.get("count")))
+    check("skill.list returns 5 core skills", listed["count"] == 5, str(listed.get("count")))
 
     s_get = srv.handle({"jsonrpc": "2.0", "id": 91, "method": "tools/call",
                         "params": {"name": "skill.get",
@@ -146,7 +146,7 @@ def main() -> int:
 
     s_esc = srv.handle({"jsonrpc": "2.0", "id": 93, "method": "tools/call",
                         "params": {"name": "skill.get",
-                                   "arguments": {"name": "novaforge-brand", "path": "../../../README.md"}}})
+                                   "arguments": {"name": "novaforge-testing", "path": "../../../README.md"}}})
     check("skill.get blocks path escape", s_esc["result"]["isError"] is True)
 
     s_search = srv.handle({"jsonrpc": "2.0", "id": 94, "method": "tools/call",
@@ -159,8 +159,8 @@ def main() -> int:
     check("resources/list exposes skills", any(u.startswith("skill://") for u in uris), str(uris[:2]))
 
     res_read = srv.handle({"jsonrpc": "2.0", "id": 96, "method": "resources/read",
-                           "params": {"uri": "skill://novaforge-brand/SKILL.md"}})
-    check("resources/read returns body", "# NovaForge 品牌" in res_read["result"]["contents"][0]["text"])
+                           "params": {"uri": "skill://novaforge-esp32-firmware/SKILL.md"}})
+    check("resources/read returns body", "# ESP32 固件开发与烧录" in res_read["result"]["contents"][0]["text"])
 
     print(f"\n{PASS} passed, {FAIL} failed")
     return 0 if FAIL == 0 else 1
