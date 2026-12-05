@@ -53,12 +53,32 @@ jobs:
             exit 1
           fi
 
+      - name: Check workers.dev subdomain
+        if: steps.tok.outputs.present == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          curl -s -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain" | tee sub.json
+          echo
+          grep -q '"result":{"subdomain":"' sub.json && echo "subdomain: registered" || echo "::warning::workers.dev 子域名可能未注册"
+
       - name: Deploy Worker
         if: steps.tok.outputs.present == 'true'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: npx --yes wrangler@4 deploy
+        run: |
+          set +e
+          npx --yes wrangler@4 deploy 2>&1 | tee deploy.log
+          code=${PIPESTATUS[0]}
+          if [ "$code" -ne 0 ]; then
+            msg=$(grep -iE "error|invalid|subdomain|authentication|forbidden|not found|permission" deploy.log | tail -n 6 | tr '\n' ' ' | cut -c1-900)
+            echo "::error::wrangler deploy 失败(exit $code): $msg"
+            exit "$code"
+          fi
+          grep -Eo "https://[a-zA-Z0-9._-]+workers\.dev" deploy.log | sort -u | tee url.txt || true
 
       - name: Summary
         if: always()
