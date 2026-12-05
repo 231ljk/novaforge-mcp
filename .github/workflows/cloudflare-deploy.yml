@@ -94,6 +94,21 @@ jobs:
           fi
           grep -Eo "https://[a-zA-Z0-9._-]+workers\.dev" deploy.log | sort -u | tee url.txt || true
 
+      - name: Probe endpoints
+        if: steps.tok.outputs.present == 'true' && success()
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          URL="https://novaforge-mcp.${WORKERS_SUBDOMAIN}.workers.dev"
+          H=$(curl -s -o health.json -w "%{http_code}" --max-time 30 "$URL/healthz")
+          L=$(curl -s -o list.json -w "%{http_code}" --max-time 30 -X POST "$URL/mcp" \
+            -H 'content-type: application/json' \
+            -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"skill.list","arguments":{}}}')
+          echo "health=$H"; cat health.json; echo
+          echo "list=$L"; head -c 400 list.json; echo
+          echo "::notice::ENDPOINT $URL health=$H mcp=$L $(head -c 200 health.json | tr '\n' ' ')"
+
       - name: Summary
         if: always()
         run: |
