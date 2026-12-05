@@ -8,7 +8,9 @@ Deno Deploy 已停止接收新客户（无法创建新组织），远程端点�
 - `GET /healthz` —— 健康检查
 - `GET /mcp` —— SSE 握手（便于只支持 SSE 探测的客户端）
 
-部署成功后的地址形如：`https://novaforge-mcp.<your-subdomain>.workers.dev/mcp`
+线上地址：`https://novaforge-mcp.novaforge-mcp.workers.dev/mcp`（健康检查 `https://novaforge-mcp.novaforge-mcp.workers.dev/healthz`）
+
+自建时地址形如：`https://<worker>.<subdomain>.workers.dev/mcp`
 
 ## 客户端配置
 
@@ -30,7 +32,9 @@ Deno Deploy 已停止接收新客户（无法创建新组织），远程端点�
 | Secret | 说明 |
 | --- | --- |
 | `CLOUDFLARE_API_TOKEN` | Cloudflare 控制台 My Profile > API Tokens，用模板 Edit Cloudflare Workers |
-| `CLOUDFLARE_ACCOUNT_ID` | 控制台首页右侧 Account ID（可选，wrangler 一般可自动识别） |
+| `CLOUDFLARE_ACCOUNT_ID` | 控制台首页右侧 Account ID |
+
+首次部署前账号需注册一次 `workers.dev` 子域名；工作流里的 `Ensure workers.dev subdomain` 步骤会自动完成注册。
 
 未配置 token 时工作流会成功结束并输出 notice，不执行部署。
 
@@ -39,7 +43,7 @@ Deno Deploy 已停止接收新客户（无法创建新组织），远程端点�
 ```bash
 cd deploy/cloudflare
 export CLOUDFLARE_API_TOKEN=...
-npx wrangler@3 deploy
+npx wrangler@4 deploy
 ```
 
 ## 逻辑说明
