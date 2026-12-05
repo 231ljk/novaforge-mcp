@@ -107,7 +107,9 @@ jobs:
             -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"skill.list","arguments":{}}}')
           echo "health=$H"; cat health.json; echo
           echo "list=$L"; head -c 400 list.json; echo
-          echo "::notice::ENDPOINT $URL health=$H mcp=$L $(head -c 200 health.json | tr '\n' ' ')"
+          CNT=$(grep -o '"count"[ ]*:[ ]*[0-9]*' list.json | head -1 | grep -o '[0-9]*')
+          NAMES=$(grep -o '"name"[ ]*:[ ]*"[^"]*"' list.json | head -4 | cut -d'"' -f4 | tr '\n' ',')
+          echo "::notice::ENDPOINT $URL health=$H mcp=$L skill_count=${CNT:-na} names=$NAMES"
 
       - name: Summary
         if: always()
