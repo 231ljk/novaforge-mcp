@@ -7,7 +7,10 @@ workers_dev = true
 [vars]
 TOKEN_TTL_DAYS = "90"
 
-# 邮箱 <-> AI 唯一绑定表；由 CI 自动创建并写入（无此绑定则降级为 stateless，签名校验仍强制）
-# [[kv_namespaces]]
-# binding = "NF_BINDINGS"
-# id = "<创建后填入>"
+# 邮箱 <-> AI 唯一绑定表（KV）。
+# 该 namespace 由 CI 自动创建/复用（title = novaforge-mcp-bindings），
+# 这里的 id 作为稳定默认值，保证非 CI 场景（本地 wrangler deploy）也能启用绑定。
+# 注意：KV namespace id 不是机密，可公开写入仓库。
+[[kv_namespaces]]
+binding = "NF_BINDINGS"
+id = "9a947591e05b4614946caf56b67cbc5b"
