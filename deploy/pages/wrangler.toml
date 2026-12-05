@@ -4,3 +4,9 @@ pages_build_output_dir = "./public"
 
 [vars]
 TOKEN_TTL_DAYS = "90"
+
+# KV 绑定必须写进本文件：wrangler pages deploy 会用这份配置覆盖项目级 deployment config，
+# 只在控制台 / API 配的绑定会被清掉，服务端随之退化为 binding=stateless（账号绑定与吊销失效）。
+[[kv_namespaces]]
+binding = "NF_BINDINGS"
+id = "9a947591e05b4614946caf56b67cbc5b"

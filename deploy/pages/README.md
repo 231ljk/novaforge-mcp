@@ -23,7 +23,7 @@ MCP 地址（客户端填写）：`https://novaforge-mcp.pages.dev/mcp`
 
 ```
 deploy/pages/
-├── wrangler.toml            # Pages 项目配置（pages_build_output_dir = ./public）
+├── wrangler.toml            # Pages 项目配置（构建输出目录 + KV 绑定，CI 部署依赖）
 ├── functions/
 │   ├── [[path]].ts          # 通配 Pages Function 入口，转交 _core
 │   ├── _core.ts             # 鉴权 + MCP + KV 全部核心逻辑（与 Workers 版同源，v0.4.0）
@@ -53,6 +53,16 @@ deploy/pages/
 ```bash
 npx wrangler@4 pages deploy public --project-name novaforge-mcp --branch main
 ```
+
+CI（`.github/workflows/cloudflare-pages-deploy.yml`）即走这条路径：校验 token → 确保项目存在 →
+`wrangler pages deploy` → 强制鉴权探针 → 清理探针 KV。
+
+**KV 绑定必须写在 `wrangler.toml` 里**：`wrangler pages deploy` 会用仓库内配置覆盖项目级
+deployment config，只在控制台 / API 配的绑定会被清掉，端点随即退化为 `binding=stateless`
+（令牌仍强制校验，但邮箱↔AI 绑定与吊销失效）。2026-12-05 首次 CI 部署即踩过该坑，`/healthz`
+从 `binding=kv` 变成 `binding=stateless`，加入 `[[kv_namespaces]]` 后恢复。
+
+签名密钥 `NOVAFORGE_MCP_SIGN_KEY` 属于 Pages 项目 secret，不入库、不由 wrangler.toml 管理。
 
 ### 方式 B：Direct Upload API（curl，本机可用）
 
@@ -96,5 +106,5 @@ curl -X POST "https://api.cloudflare.com/client/v4/accounts/<ACCOUNT_ID>/pages/p
 
 1. 本机到 Cloudflare 的 TCP 建连存在间歇性超时（约 1/5 概率），表现为首次请求超时、重试即成功。客户端建议保留一次重试。
 2. `POST /v1/ai/revoke` 是按 aiId 全局拉黑：同一邮箱撤销后，重新换签仍返回 `token_revoked`，需人工删除 `revoke:<aiId>` 键才能恢复。
-3. 待办：仓库内 `deploy/cloudflare` 的 CI（`.github/workflows/cloudflare-deploy.yml`）仍指向 Workers；客户端默认地址仍为 `*.workers.dev`，需切换为 `https://novaforge-mcp.pages.dev`。
+3. 已完成（2026-12-05）：`deploy/cloudflare` 标记弃用，CI 换成 `.github/workflows/cloudflare-pages-deploy.yml`；README 与客户端示例的默认地址已切到 `https://novaforge-mcp.pages.dev/mcp`。
 *（内容由AI生成，仅供参考）*
