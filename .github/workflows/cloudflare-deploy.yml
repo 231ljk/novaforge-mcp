@@ -1,0 +1,68 @@
+name: Deploy remote MCP (Cloudflare Workers)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "deploy/cloudflare/**"
+      - ".github/workflows/cloudflare-deploy.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: deploy/cloudflare
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Check API token
+        id: tok
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          if [ -z "${CLOUDFLARE_API_TOKEN}" ]; then
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::CLOUDFLARE_API_TOKEN 未配置，本次跳过部署。请在仓库 Settings > Secrets and variables > Actions 添加 CLOUDFLARE_API_TOKEN（Cloudflare 模板 Edit Cloudflare Workers），再重新运行本工作流。"
+          else
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Setup Node
+        if: steps.tok.outputs.present == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Verify token
+        id: verify
+        if: steps.tok.outputs.present == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          code=$(curl -s -o /tmp/verify.json -w "%{http_code}" -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" https://api.cloudflare.com/client/v4/user/tokens/verify)
+          echo "http=$code"
+          cat /tmp/verify.json
+          if [ "$code" != "200" ]; then
+            echo "::error::CLOUDFLARE_API_TOKEN 无效或已撤销（HTTP $code），请重新生成后更新 Secret。"
+            exit 1
+          fi
+
+      - name: Deploy Worker
+        if: steps.tok.outputs.present == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx --yes wrangler@3 deploy
+
+      - name: Summary
+        if: always()
+        run: |
+          echo "工作目录: deploy/cloudflare"
+          echo "入口: worker.ts (Workers fetch handler)"
+          echo "端点: POST /mcp, GET /healthz"
