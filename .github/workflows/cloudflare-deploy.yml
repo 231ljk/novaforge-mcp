@@ -107,7 +107,7 @@ jobs:
           echo "health=$H"; cat health.json; echo
           echo "list=$L"; head -c 400 list.json; echo
           CNT=$(jq -r '.result.content[0].text | fromjson | .count' list.json 2>/dev/null || echo na)
-          NAMES=$(jq -r '.result.content[0].text | fromjson | (.skills // .names // []) | .[0:5] | map(tostring) | join(",")' list.json 2>/dev/null || echo na)
+          NAMES=$(jq -r '.result.content[0].text | fromjson | (.skills // .names // []) | .[0:5] | map(if type=="object" then (.name // "" ) else tostring end) | join(",")' list.json 2>/dev/null || echo na)
           GETLEN=$(jq -r '.result.content[0].text | length' get.json 2>/dev/null || echo na)
           echo "::notice::ENDPOINT $URL health=$H list=$L get=$R count=$CNT names=$NAMES getlen=$GETLEN"
 
