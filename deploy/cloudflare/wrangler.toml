@@ -2,3 +2,12 @@ name = "novaforge-mcp"
 main = "worker.ts"
 compatibility_date = "2025-01-01"
 workers_dev = true
+
+# 令牌有效期（天），不设则默认 90
+[vars]
+TOKEN_TTL_DAYS = "90"
+
+# 邮箱 <-> AI 唯一绑定表；由 CI 自动创建并写入（无此绑定则降级为 stateless，签名校验仍强制）
+# [[kv_namespaces]]
+# binding = "NF_BINDINGS"
+# id = "<创建后填入>"
