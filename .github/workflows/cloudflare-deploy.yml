@@ -85,23 +85,62 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
-          API="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/storage/kv/namespaces"
-          TITLE="novaforge-mcp-bindings"
-          list=$(curl -s -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$API")
-          id=$(echo "$list" | grep -o "{[^{}]*\"title\"[ ]*:[ ]*\"$TITLE\"[^{}]*}" | grep -o '"id"[ ]*:[ ]*"[^"]*"' | cut -d'"' -f4 | head -1)
-          if [ -z "$id" ]; then
-            echo "KV namespace 不存在，尝试创建 $TITLE"
-            created=$(curl -s -X POST -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "content-type: application/json" -d "{\"title\":\"$TITLE\"}" "$API")
-            echo "$created"
-            id=$(echo "$created" | grep -o '"id"[ ]*:[ ]*"[^"]*"' | cut -d'"' -f4 | head -1)
-          fi
-          if [ -z "$id" ]; then
-            echo "kv_id=" >> "$GITHUB_OUTPUT"
-            echo "::warning::未能创建/找到 KV namespace（可能 API Token 缺少 Workers KV Storage 权限）。本次将以 stateless 模式部署：令牌签名校验照常强制，但邮箱↔AI 唯一绑定与吊销不启用。"
-          else
-            echo "kv_id=$id" >> "$GITHUB_OUTPUT"
-            echo "KV namespace id = $id"
-          fi
+          python3 - <<'PY'
+          import json, os, urllib.request, urllib.error
+
+          tok = os.environ['CLOUDFLARE_API_TOKEN']
+          acc = os.environ['CLOUDFLARE_ACCOUNT_ID']
+          base = f'https://api.cloudflare.com/client/v4/accounts/{acc}/storage/kv/namespaces'
+          title = 'novaforge-mcp-bindings'
+
+
+          def call(method, url, payload=None):
+              data = json.dumps(payload).encode() if payload is not None else None
+              req = urllib.request.Request(url, data=data, method=method, headers={
+                  'Authorization': 'Bearer ' + tok, 'Content-Type': 'application/json'})
+              try:
+                  with urllib.request.urlopen(req, timeout=60) as r:
+                      return r.status, json.loads(r.read().decode() or '{}')
+              except urllib.error.HTTPError as e:
+                  body = e.read().decode(errors='replace')
+                  try:
+                      return e.code, json.loads(body or '{}')
+                  except Exception:
+                      return e.code, {'raw': body}
+              except Exception as e:
+                  return 0, {'raw': str(e)}
+
+
+          lst_st, lst = call('GET', base + '?per_page=100')
+          namespaces = lst.get('result') or []
+          kv_id = ''
+          for ns in namespaces:
+              if ns.get('title') == title:
+                  kv_id = ns.get('id') or ''
+          print('list status', lst_st, 'count', len(namespaces), 'hit', bool(kv_id))
+
+          create_st, create_res = 0, {}
+          if not kv_id:
+              create_st, create_res = call('POST', base, {'title': title})
+              kv_id = ((create_res.get('result') or {}).get('id') or '')
+              print('create status', create_st, 'id', kv_id)
+
+          with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as fh:
+              fh.write('kv_id=%s\n' % kv_id)
+
+          if kv_id:
+              print('KV namespace id =', kv_id)
+              summary = f'id={kv_id}'
+          else:
+              print('::warning title=KV binding unavailable::未能创建 KV namespace，将以 stateless 模式部署。list_status=%d list=%s create_status=%d create=%s' % (
+                  lst_st, json.dumps(namespaces)[:400].replace('\n', ' '),
+                  create_st, json.dumps(create_res)[:600].replace('\n', ' ')))
+              print('::group::KV diagnostic JSON')
+              print(json.dumps({'list_status': lst_st, 'list': namespaces,
+                                'create_status': create_st, 'create': create_res}, ensure_ascii=False)[:3000])
+              print('::endgroup::')
+              print('本次将以 stateless 模式部署：令牌签名校验照常强制，邮箱↔AI 唯一绑定与吊销不启用。')
+          PY
 
       - name: Attach KV binding to wrangler.toml
         if: steps.tok.outputs.present == 'true' && steps.kv.outputs.kv_id != ''
