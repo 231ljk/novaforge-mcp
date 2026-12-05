@@ -18,6 +18,18 @@ Deno Deploy 已停止接收新客户（无法创建新组织），远程端点�
 
 线上地址：`https://novaforge-mcp.novaforge-mcp.workers.dev/mcp`（健康检查 `/healthz`）
 
+### 当前生产状态（2026-12-05 验证）
+
+| 项目 | 状态 |
+| --- | --- |
+| Worker 版本 | `0.4.0`（`/healthz` 返回 `auth=required`、`sign=ready`） |
+| 绑定存储 | `binding=kv`，KV namespace `novaforge-mcp-bindings` / id `9a947591e05b4614946caf56b67cbc5b` |
+| 鉴权 | 无令牌 `401`、伪造令牌 `401`、正确令牌 `200` |
+| 技能数 | `skill.list` 返回 5 个 |
+| 归属可查 | `ai.whoami` 与 `/v1/whoami` 均返回 `binding=kv` 且能反查邮箱账号 |
+
+该 namespace id 已固化在 `wrangler.toml`，CI 会用同名 namespace 复用或创建，两者保持一致；CI 探针结束后会自动删除探针写入的 `em:`/`ai:` 键，不会占用真实账号的绑定名额。
+
 ## 令牌结构
 
 ```
@@ -70,7 +82,7 @@ nf1.<payloadB64>.<signature>
 | `CLOUDFLARE_ACCOUNT_ID` | 控制台首页右侧 Account ID |
 | `NOVAFORGE_MCP_SIGN_KEY` | 令牌签名密钥，64 位十六进制随机串；缺失时工作流直接失败，因为服务端无法签发/校验令牌 |
 
-工作流步骤：校验 token → 确保 workers.dev 子域 → 复用或创建 KV namespace 并写入绑定 → `wrangler deploy` → `wrangler secret put NOVAFORGE_MCP_SIGN_KEY` → 鉴权探针。
+工作流步骤：校验 token → 确保 workers.dev 子域 → 复用或创建 KV namespace 并写入绑定 → `wrangler deploy` → `wrangler secret put NOVAFORGE_MCP_SIGN_KEY` → 鉴权探针 → 清理探针绑定。
 
 鉴权探针会验证四件事，任一不满足即失败：
 
