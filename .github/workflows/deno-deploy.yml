@@ -6,6 +6,7 @@ on:
     paths:
       - "deploy/deno/main.ts"
       - "deploy/deno/deno.json"
+      - ".github/workflows/deno-deploy.yml"
   workflow_dispatch:
 
 jobs:
@@ -26,21 +27,37 @@ jobs:
             echo "ready=true" >> "$GITHUB_OUTPUT"
           else
             echo "ready=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::DENO_DEPLOY_TOKEN 未配置，跳过远程部署。到 Deno Deploy 生成 token 并写入仓库 Secrets 后即可自动上线。"
+            echo "::notice::DENO_DEPLOY_TOKEN 未配置，跳过远程部署。到 Deno Deploy 生成 token 写入仓库 Secrets 后即自动上线。"
           fi
 
       - name: Setup Deno
         if: steps.token.outputs.ready == 'true'
-        uses: denoland/setup-deno@v1
+        uses: denoland/setup-deno@v2
         with:
-          deno-version: v1.x
+          deno-version: v2.x
 
       - name: Install deployctl
         if: steps.token.outputs.ready == 'true'
-        run: deno install -A -g jsr:@deno/deployctl
+        run: |
+          deno install -g -A --name deployctl jsr:@deno/deployctl
+          deployctl --version
 
-      - name: Deploy
+      - name: Verify token (list projects)
+        id: verify
         if: steps.token.outputs.ready == 'true'
-        run: deployctl deploy --project=novaforge-mcp --prod deploy/deno/main.ts
+        continue-on-error: true
         env:
           DENO_DEPLOY_TOKEN: ${{ secrets.DENO_DEPLOY_TOKEN }}
+        run: deployctl projects list
+
+      - name: Verify token failed - explain
+        if: steps.token.outputs.ready == 'true' && steps.verify.outcome == 'failure'
+        run: |
+          echo "::error::DENO_DEPLOY_TOKEN 无效或权限不足（deployctl projects list 失败）。请重新生成 token 并更新仓库 Secrets。"
+          exit 1
+
+      - name: Deploy
+        if: steps.token.outputs.ready == 'true' && steps.verify.outcome == 'success'
+        env:
+          DENO_DEPLOY_TOKEN: ${{ secrets.DENO_DEPLOY_TOKEN }}
+        run: deployctl deploy --project=novaforge-mcp --prod --entrypoint=deploy/deno/main.ts
