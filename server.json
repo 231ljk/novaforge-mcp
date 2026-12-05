@@ -1,62 +1,35 @@
 {
-  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-09-29/server.schema.json",
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.231ljk/novaforge-mcp",
-  "description": "NovaForge MCP server: sandboxed code workspace, scaffold generation, allowlisted build commands, Home Assistant device control, and an official skill library (skill.list / skill.get / skill.search) readable by any AI client.",
-  "version": "0.2.0",
+  "title": "NovaForge",
+  "description": "Remote MCP for NovaForge: sandboxed workspace, HA device control, official skill library.",
+  "version": "0.3.0",
   "repository": {
     "url": "https://github.com/231ljk/novaforge-mcp",
-    "source": "github"
+    "source": "github",
+    "id": "1479286160"
   },
-  "packages": [
+  "remotes": [
     {
-      "registryType": "pypi",
-      "identifier": "novaforge-mcp",
-      "version": "0.2.0",
-      "runtimeHint": "uvx",
-      "transport": {
-        "type": "stdio"
-      },
-      "packageArguments": [
+      "type": "streamable-http",
+      "url": "https://novaforge-mcp.pages.dev/mcp",
+      "headers": [
         {
-          "type": "positional",
-          "value": "--transport",
-          "valueHint": "stdio"
+          "name": "Authorization",
+          "description": "Bearer token issued by NovaForge (server-side signed via /v1/ai/sign)",
+          "isRequired": true,
+          "isSecret": true,
+          "value": "Bearer {novaforge_token}"
         }
       ],
-      "environmentVariables": [
-        {
-          "name": "NOVAFORGE_MCP_WORKSPACE",
-          "description": "Sandbox root for file tools",
-          "isRequired": false
-        },
-        {
-          "name": "NOVAFORGE_HA_URL",
-          "description": "Home Assistant base URL",
-          "isRequired": false
-        },
-        {
-          "name": "NOVAFORGE_HA_TOKEN",
-          "description": "Home Assistant long-lived token",
-          "isRequired": false,
-          "isSecret": true
-        },
-        {
-          "name": "NOVAFORGE_MCP_ALLOW_EXEC",
-          "description": "1 enables allowlisted command execution",
-          "isRequired": false
-        },
-        {
-          "name": "NOVAFORGE_MCP_TOKEN",
-          "description": "Bearer token required by the HTTP transport",
-          "isRequired": false,
-          "isSecret": true
-        },
-        {
-          "name": "NOVAFORGE_SKILLS_DIR",
-          "description": "Override the official skill library root",
-          "isRequired": false
+      "variables": {
+        "novaforge_token": {
+          "description": "NovaForge MCP access token, issued by POST https://novaforge-mcp.pages.dev/v1/ai/sign and bound to one email + one AI identity.",
+          "isRequired": true,
+          "isSecret": true,
+          "placeholder": "nf1.xxxxx"
         }
-      ]
+      }
     }
   ],
   "websiteUrl": "https://231ljk.github.io/NovaForge-Studio/mcp.html"
