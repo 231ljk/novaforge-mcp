@@ -1,3 +1,5 @@
+> DEPRECATED：Deno Deploy 已停止接收新客户，无法创建新组织/项目。远程端点改由 Cloudflare Workers 托管，见 `deploy/cloudflare/`。本文保留仅作历史记录。
+
 # NovaForge MCP 远程服务（Deno Deploy）
 
 服务端托管的只读 MCP 端点。客户端只填一个 URL，**不下载任何文件、不装 Python、不配路径**。
