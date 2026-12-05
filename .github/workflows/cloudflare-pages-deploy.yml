@@ -11,12 +11,18 @@ on:
       - "deploy/pages/**"
       - ".github/workflows/cloudflare-pages-deploy.yml"
   workflow_dispatch:
+    inputs:
+      cleanup_keys:
+        description: "只清理指定 KV 键（逗号分隔，如 em:x@y.com,ai:ai_xxx）；留空则正常部署"
+        required: false
+        default: ""
 
 permissions:
   contents: read
 
 jobs:
   deploy:
+    if: github.event_name != 'workflow_dispatch' || inputs.cleanup_keys == ''
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -199,3 +205,30 @@ jobs:
           echo '```' >> "$GITHUB_STEP_SUMMARY"
           cat health.json noauth.json wrong.json sign.json list.json who.json 2>/dev/null | cut -c1-500 >> "$GITHUB_STEP_SUMMARY" || true
           echo '```' >> "$GITHUB_STEP_SUMMARY"
+
+  cleanup-kv:
+    # 手工清理口：workflow_dispatch 传 cleanup_keys 时只删键、不部署
+    if: github.event_name == 'workflow_dispatch' && inputs.cleanup_keys != ''
+    runs-on: ubuntu-latest
+    steps:
+      - name: Delete KV keys
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          KEYS: ${{ inputs.cleanup_keys }}
+        run: |
+          set -u
+          KV_NS="9a947591e05b4614946caf56b67cbc5b"
+          fail=0
+          IFS=',' read -ra arr <<< "$KEYS"
+          for k in "${arr[@]}"; do
+            k=$(echo "$k" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
+            [ -z "$k" ] && continue
+            enc=$(python3 -c "import sys,urllib.parse;print(urllib.parse.quote(sys.argv[1],safe=''))" "$k")
+            code=$(curl -s -o resp.json -w "%{http_code}" --max-time 30 -X DELETE \
+              -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+              "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/storage/kv/namespaces/$KV_NS/values/$enc")
+            echo "delete $k => $code $(head -c 200 resp.json)"
+            [ "$code" = "200" ] || fail=1
+          done
+          exit "$fail"
