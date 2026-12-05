@@ -255,6 +255,47 @@ jobs:
           echo "ENDPOINT $URL health=$H noToken=$N badToken=$W sign=$S list=$L whoami=$I count=${COUNT:-0} ai=${AIID:-none} binding=${BIND:-none}"
           [ "$fail" = "0" ] || exit 1
 
+      - name: Cleanup probe binding
+        if: always() && steps.tok.outputs.present == 'true' && steps.kv.outputs.kv_id != ''
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          KV_NS: ${{ steps.kv.outputs.kv_id }}
+        run: |
+          python3 - <<'PY'
+          import json, os, urllib.parse, urllib.request, urllib.error
+
+          ns = (os.environ.get('KV_NS') or '').strip()
+          tok = (os.environ.get('CLOUDFLARE_API_TOKEN') or '').strip()
+          acc = (os.environ.get('CLOUDFLARE_ACCOUNT_ID') or '').strip()
+          ai = ''
+          try:
+              with open('sign.json', encoding='utf-8') as fh:
+                  ai = (json.load(fh) or {}).get('aiId') or ''
+          except Exception:
+              pass
+          keys = ['em:ci-probe@example.com']
+          if ai:
+              keys.append('ai:' + ai)
+          if not (ns and tok and acc):
+              print('cleanup skipped: 缺少 KV namespace 或 Cloudflare 凭据')
+              raise SystemExit(0)
+          for k in keys:
+              url = ('https://api.cloudflare.com/client/v4/accounts/%s/storage/kv/namespaces/%s/values/' % (acc, ns)) + urllib.parse.quote(k, safe='')
+              req = urllib.request.Request(url, method='DELETE', headers={'Authorization': 'Bearer ' + tok})
+              try:
+                  with urllib.request.urlopen(req, timeout=30) as r:
+                      print('deleted', k, r.status)
+              except urllib.error.HTTPError as e:
+                  body = e.read().decode(errors='replace')[:200]
+                  if e.code == 404:
+                      print('absent', k)
+                  else:
+                      print('::warning title=KV cleanup::删除 %s 失败 %s %s' % (k, e.code, body))
+              except Exception as e:
+                  print('::warning title=KV cleanup::删除 %s 异常 %s' % (k, e))
+          PY
+
       - name: Probe summary
         if: always() && steps.tok.outputs.present == 'true'
         run: |
