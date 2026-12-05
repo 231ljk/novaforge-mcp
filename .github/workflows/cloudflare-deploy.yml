@@ -78,6 +78,42 @@ jobs:
           echo "workers.dev subdomain = $SUB"
           echo "WORKERS_SUBDOMAIN=$SUB" >> "$GITHUB_ENV"
 
+      - name: Ensure KV namespace (bindings)
+        id: kv
+        if: steps.tok.outputs.present == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          API="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/storage/kv/namespaces"
+          TITLE="novaforge-mcp-bindings"
+          list=$(curl -s -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$API")
+          id=$(echo "$list" | grep -o "{[^{}]*\"title\"[ ]*:[ ]*\"$TITLE\"[^{}]*}" | grep -o '"id"[ ]*:[ ]*"[^"]*"' | cut -d'"' -f4 | head -1)
+          if [ -z "$id" ]; then
+            echo "KV namespace 不存在，尝试创建 $TITLE"
+            created=$(curl -s -X POST -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "content-type: application/json" -d "{\"title\":\"$TITLE\"}" "$API")
+            echo "$created"
+            id=$(echo "$created" | grep -o '"id"[ ]*:[ ]*"[^"]*"' | cut -d'"' -f4 | head -1)
+          fi
+          if [ -z "$id" ]; then
+            echo "kv_id=" >> "$GITHUB_OUTPUT"
+            echo "::warning::未能创建/找到 KV namespace（可能 API Token 缺少 Workers KV Storage 权限）。本次将以 stateless 模式部署：令牌签名校验照常强制，但邮箱↔AI 唯一绑定与吊销不启用。"
+          else
+            echo "kv_id=$id" >> "$GITHUB_OUTPUT"
+            echo "KV namespace id = $id"
+          fi
+
+      - name: Attach KV binding to wrangler.toml
+        if: steps.tok.outputs.present == 'true' && steps.kv.outputs.kv_id != ''
+        env:
+          KV_ID: ${{ steps.kv.outputs.kv_id }}
+        run: |
+          if ! grep -q '^\[\[kv_namespaces\]\]' wrangler.toml; then
+            printf '\n[[kv_namespaces]]\nbinding = "NF_BINDINGS"\nid = "%s"\n' "$KV_ID" >> wrangler.toml
+          fi
+          echo "--- wrangler.toml ---"
+          cat wrangler.toml
+
       - name: Deploy Worker
         if: steps.tok.outputs.present == 'true'
         env:
@@ -94,26 +130,97 @@ jobs:
           fi
           grep -Eo "https://[a-zA-Z0-9._-]+workers\.dev" deploy.log | sort -u | tee url.txt || true
 
-      - name: Probe endpoints
+      - name: Put signing secret
+        id: sign
         if: steps.tok.outputs.present == 'true' && success()
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          SIGN_KEY: ${{ secrets.NOVAFORGE_MCP_SIGN_KEY }}
         run: |
-          URL="https://novaforge-mcp.${WORKERS_SUBDOMAIN}.workers.dev"
-          H=$(curl -s -o health.json -w "%{http_code}" --max-time 30 "$URL/healthz") || true
-          L=$(curl -s -o list.json -w "%{http_code}" --max-time 30 -X POST "$URL/mcp" -H 'content-type: application/json' -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"skill.list","arguments":{}}}') || true
-          R=$(curl -s -o get.json -w "%{http_code}" --max-time 30 -X POST "$URL/mcp" -H 'content-type: application/json' -d '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"skill.get","arguments":{"name":"novaforge-ha-integration"}}}') || true
-          echo "health=$H"; cat health.json; echo
-          echo "list=$L"; head -c 400 list.json; echo
-          CNT=$(jq -r '.result.content[0].text | fromjson | .count' list.json 2>/dev/null || echo na)
-          NAMES=$(jq -r '.result.content[0].text | fromjson | (.skills // .names // []) | .[0:5] | map(if type=="object" then (.name // "" ) else tostring end) | join(",")' list.json 2>/dev/null || echo na)
-          GETLEN=$(jq -r '.result.content[0].text | length' get.json 2>/dev/null || echo na)
-          echo "::notice::ENDPOINT $URL health=$H list=$L get=$R count=$CNT names=$NAMES getlen=$GETLEN"
+          if [ -z "$SIGN_KEY" ]; then
+            echo "have=false" >> "$GITHUB_OUTPUT"
+            echo "::error::缺少 NOVAFORGE_MCP_SIGN_KEY。该密钥用于给 MCP 令牌签名，必须先写入仓库 Secret（任意 64 位十六进制串）。没有它服务端无法签发或校验令牌。"
+            exit 1
+          fi
+          echo "$SIGN_KEY" | npx --yes wrangler@4 secret put NOVAFORGE_MCP_SIGN_KEY 2>&1 | tail -n 3
+          echo "have=true" >> "$GITHUB_OUTPUT"
 
-      - name: Summary
-        if: always()
+      - name: Probe endpoints (auth enforced)
+        if: steps.tok.outputs.present == 'true' && steps.sign.outputs.have == 'true' && success()
+        env:
+          SIGN_KEY: ${{ secrets.NOVAFORGE_MCP_SIGN_KEY }}
         run: |
-          echo "工作目录: deploy/cloudflare"
-          echo "入口: worker.ts (Workers fetch handler)"
-          echo "端点: POST /mcp, GET /healthz"
+          set -u
+          URL="https://novaforge-mcp.${WORKERS_SUBDOMAIN}.workers.dev"
+          sleep 5
+
+          fail=0
+          say() { echo "$1"; }
+
+          # ---- 1) healthz 公开且声明 auth=required ----
+          H=$(curl -s -o health.json -w "%{http_code}" --max-time 30 "$URL/healthz") || true
+          say "HEALTH http=$H body=$(cat health.json 2>/dev/null | tr -d '\n' | cut -c1-200)"
+          [ "$H" = "200" ] || { echo "::error::healthz 期望 200，实际 $H"; fail=1; }
+          grep -q '"auth"[ ]*:[ ]*"required"' health.json || { echo "::error::healthz 未声明 auth=required"; fail=1; }
+          grep -q '"sign"[ ]*:[ ]*"ready"' health.json || { echo "::error::签名密钥未生效（sign!=ready）"; fail=1; }
+
+          # ---- 2) 无令牌必须被拒 ----
+          N=$(curl -s -o noauth.json -w "%{http_code}" --max-time 30 -X POST "$URL/mcp" \
+                -H 'content-type: application/json' \
+                -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}') || true
+          say "NO_TOKEN http=$N body=$(cat noauth.json | tr -d '\n' | cut -c1-160)"
+          [ "$N" = "401" ] || { echo "::error::无令牌期望 401，实际 $N（端点仍是公开可读！）"; fail=1; }
+
+          # ---- 3) 错误令牌必须被拒 ----
+          W=$(curl -s -o wrong.json -w "%{http_code}" --max-time 30 -X POST "$URL/mcp" \
+                -H 'content-type: application/json' -H 'authorization: Bearer nf1.eyJ2IjoxfQ.deadbeef' \
+                -d '{"jsonrpc":"2.0","id":2,"method":"tools/list"}') || true
+          say "BAD_TOKEN http=$W body=$(cat wrong.json | tr -d '\n' | cut -c1-160)"
+          [ "$W" = "401" ] || { echo "::error::错误令牌期望 401，实际 $W"; fail=1; }
+
+          # ---- 4) 换签名接口 ----
+          S=$(curl -s -o sign.json -w "%{http_code}" --max-time 30 -X POST "$URL/v1/ai/sign" \
+                -H 'content-type: application/json' \
+                -d '{"email":"ci-probe@example.com","deviceId":"ci-probe-0001","deviceName":"GitHub Actions"}') || true
+          say "SIGN http=$S body=$(cat sign.json | tr -d '\n' | cut -c1-240)"
+          [ "$S" = "200" ] || { echo "::error::换签名期望 200，实际 $S"; fail=1; }
+          TOKEN=$(grep -o '"token"[ ]*:[ ]*"[^"]*"' sign.json | cut -d'"' -f4)
+          AIID=$(grep -o '"aiId"[ ]*:[ ]*"[^"]*"' sign.json | cut -d'"' -f4)
+          BIND=$(grep -o '"binding"[ ]*:[ ]*"[^"]*"' sign.json | cut -d'"' -f4)
+          say "AI=$AIID BINDING=$BIND TOKEN=${TOKEN:0:24}..."
+
+          # ---- 5) 正确令牌可调用 ----
+          ok_body='{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"skill.list","arguments":{}}}'
+          L=$(curl -s -o list.json -w "%{http_code}" --max-time 40 -X POST "$URL/mcp" \
+                -H 'content-type: application/json' -H "authorization: Bearer $TOKEN" -d "$ok_body") || true
+          say "WITH_TOKEN http=$L body=$(cat list.json | tr -d '\n' | cut -c1-200)"
+          [ "$L" = "200" ] || { echo "::error::带令牌期望 200，实际 $L"; fail=1; }
+          COUNT=$(jq -r '.result.content[0].text' list.json 2>/dev/null | jq -r '.count' 2>/dev/null)
+          say "SKILLS=$COUNT"
+
+          # ---- 6) ai.whoami 归属可查 ----
+          WB='{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"ai.whoami","arguments":{}}}'
+          X=$(curl -s -o who.json -w "%{http_code}" --max-time 30 -X POST "$URL/mcp" \
+                -H 'content-type: application/json' -H "authorization: Bearer $TOKEN" -d "$WB") || true
+          say "AI_WHOAMI http=$X body=$(cat who.json | tr -d '\n' | cut -c1-200)"
+          [ "$X" = "200" ] || { echo "::error::ai.whoami 期望 200，实际 $X"; fail=1; }
+          WAI=$(jq -r '.result.content[0].text' who.json 2>/dev/null | jq -r '.aiId' 2>/dev/null)
+          [ "$WAI" = "$AIID" ] || { echo "::error::ai.whoami 返回的 AI 身份与令牌不一致(${WAI:-none})"; fail=1; }
+
+          # ---- 7) whoami 端点（KV 绑定时应能反查邮箱） ----
+          I=$(curl -s -o who2.json -w "%{http_code}" --max-time 30 "$URL/v1/whoami" -H "authorization: Bearer $TOKEN") || true
+          say "WHOAMI http=$I body=$(cat who2.json | tr -d '\n' | cut -c1-200)"
+          [ "$I" = "200" ] || { echo "::error::/v1/whoami 期望 200，实际 $I"; fail=1; }
+
+          echo "ENDPOINT $URL health=$H noToken=$N badToken=$W sign=$S list=$L whoami=$I count=${COUNT:-0} ai=${AIID:-none} binding=${BIND:-none}"
+          [ "$fail" = "0" ] || exit 1
+
+      - name: Probe summary
+        if: always() && steps.tok.outputs.present == 'true'
+        run: |
+          echo "### Cloudflare Workers MCP 部署与鉴权探针" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          cat health.json noauth.json wrong.json sign.json list.json who.json who2.json 2>/dev/null | cut -c1-500 >> "$GITHUB_STEP_SUMMARY" || true
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
