@@ -45,4 +45,4 @@ npx wrangler@3 deploy
 ## 逻辑说明
 
 `worker.ts` 与 `deploy/deno/main.ts` 逻辑一致，仅将 `Deno.serve` 换成 Workers 的 `export default { fetch }`。
-技能内容仍从 GitHub `skills/` 实时读取，进程内缓存 5 分钟。
+技能内容按 raw.githubusercontent.com → cdn.jsdelivr.net → GitHub Contents API 三源依次回落读取，进程内缓存 5 分钟；任一源可用即可，避免单点不可达导致技能库为空。
