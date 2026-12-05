@@ -5,7 +5,10 @@
 
 const REPO = "231ljk/novaforge-mcp";
 const BRANCH = "main";
-const RAW = "https://raw.githubusercontent.com/" + REPO + "/" + BRANCH + "/skills/";
+// 多源取文：CDN/raw 任一可用即可，最后回落到 GitHub Contents API（base64）
+const RAW_BASE = "https://raw.githubusercontent.com/" + REPO + "/" + BRANCH + "/";
+const CDN_BASE = "https://cdn.jsdelivr.net/gh/" + REPO + "@" + BRANCH + "/";
+const API_BASE = "https://api.github.com/repos/" + REPO + "/contents/";
 
 const CORS: Record<string, string> = {
   "access-control-allow-origin": "*",
@@ -17,39 +20,69 @@ type SkillMeta = { name: string; title: string; summary: string; tags: string[];
 
 let cache: { at: number; skills: SkillMeta[] } = { at: 0, skills: [] };
 
-async function loadSkills(): Promise<SkillMeta[]> {
-  if (cache.skills.length > 0 && Date.now() - cache.at < 300000) return cache.skills;
+function b64ToUtf8(b64: string): string {
+  const bin = atob(b64.replace(/\s+/g, ""));
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new TextDecoder().decode(bytes);
+}
+
+async function fetchText(path: string): Promise<string> {
+  const urls = [RAW_BASE + path, CDN_BASE + path, API_BASE + path + "?ref=" + BRANCH];
+  for (const u of urls) {
+    try {
+      const r = await fetch(u, { headers: { "user-agent": "novaforge-mcp-remote" } });
+      if (!r.ok) continue;
+      if (u.indexOf(API_BASE) === 0) {
+        const j = (await r.json()) as { content?: string; encoding?: string };
+        if (!j || !j.content) continue;
+        return b64ToUtf8(j.content);
+      }
+      return await r.text();
+    } catch (_) { /* 尝试下一个源 */ }
+  }
+  return "";
+}
+
+async function listSkillNames(): Promise<string[]> {
+  // 首选 INDEX.json（一次请求拿全量清单），失败再用 Contents API 列目录
+  const idx = await fetchText("skills/INDEX.json");
+  if (idx) {
+    try {
+      const j = JSON.parse(idx) as { skills?: Array<{ name?: string }> };
+      const names = (j.skills || []).map((s) => String(s && s.name || "")).filter((n) => /^[a-z0-9-]+$/.test(n));
+      if (names.length > 0) return names;
+    } catch (_) { /* 落到目录列举 */ }
+  }
   try {
-    const r = await fetch("https://api.github.com/repos/" + REPO + "/contents/skills?ref=" + BRANCH, {
+    const r = await fetch(API_BASE + "skills?ref=" + BRANCH, {
       headers: { "user-agent": "novaforge-mcp-remote" },
     });
     if (r.ok) {
-      const list = await r.json() as Array<{ name: string; type: string }>;
-      const dirs = list.filter((x) => x.type === "dir").map((x) => x.name);
-      const out: SkillMeta[] = [];
-      for (const d of dirs) {
-        const md = await readSkill(d);
-        if (!md) continue;
-        out.push(metaFrom(d, md));
-      }
-      if (out.length > 0) {
-        cache = { at: Date.now(), skills: out };
-        return out;
-      }
+      const list = (await r.json()) as Array<{ name: string; type: string }>;
+      const dirs = list.filter((x) => x.type === "dir").map((x) => x.name).filter((n) => /^[a-z0-9-]+$/.test(n));
+      if (dirs.length > 0) return dirs;
     }
-  } catch (_) { /* 走兜底 */ }
-  return cache.skills;
+  } catch (_) { /* 忽略 */ }
+  return [];
+}
+
+async function loadSkills(): Promise<SkillMeta[]> {
+  if (cache.skills.length > 0 && Date.now() - cache.at < 300000) return cache.skills;
+  const names = await listSkillNames();
+  const out: SkillMeta[] = [];
+  for (const d of names) {
+    const md = await readSkill(d);
+    if (!md) continue;
+    out.push(metaFrom(d, md));
+  }
+  if (out.length > 0) cache = { at: Date.now(), skills: out };
+  return out.length > 0 ? out : cache.skills;
 }
 
 async function readSkill(name: string): Promise<string> {
   if (!/^[a-z0-9-]+$/.test(name)) return "";
-  try {
-    const r = await fetch(RAW + name + "/SKILL.md", { headers: { "user-agent": "novaforge-mcp-remote" } });
-    if (!r.ok) return "";
-    return await r.text();
-  } catch (_) {
-    return "";
-  }
+  return await fetchText("skills/" + name + "/SKILL.md");
 }
 
 function metaFrom(name: string, md: string): SkillMeta {
