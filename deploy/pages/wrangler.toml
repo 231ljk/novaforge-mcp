@@ -1,0 +1,6 @@
+name = "novaforge-mcp"
+compatibility_date = "2025-01-01"
+pages_build_output_dir = "./public"
+
+[vars]
+TOKEN_TTL_DAYS = "90"

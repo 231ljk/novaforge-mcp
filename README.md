@@ -4,7 +4,8 @@
 一份固定 JSON 配置即可被主流 AI 客户端接入：让 AI 在沙箱工作区里写代码、生成脚手架、跑白名单构建命令、检索项目文档，并通过 Home Assistant 读写设备状态。
 
 - 官方文档（各客户端配置详解）：<https://231ljk.github.io/NovaForge-Studio/mcp.html>
-- 远程 MCP 端点（Cloudflare Workers，公开只读技能库）：`https://novaforge-mcp.novaforge-mcp.workers.dev/mcp`，健康检查 `https://novaforge-mcp.novaforge-mcp.workers.dev/healthz`
+- 远程 MCP 端点（Cloudflare Pages Functions，强制令牌校验）：`https://novaforge-mcp.pages.dev/mcp`，健康检查 `https://novaforge-mcp.pages.dev/healthz`
+- 旧的 Workers 端点（`novaforge-mcp.novaforge-mcp.workers.dev`）已弃用：部分网络对 `*.workers.dev` 存在 DNS/TLS 阻断，`*.pages.dev` 可达
 - 协议：JSON-RPC 2.0 / MCP `2025-06-18`（兼容 `2025-03-26`、`2024-11-05`）
 - Python：>= 3.10（Windows / macOS / Linux）
 

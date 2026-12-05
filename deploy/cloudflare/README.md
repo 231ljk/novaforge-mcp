@@ -1,3 +1,5 @@
+> **已弃用（2026-12-05）**：本机与部分网络对 `*.workers.dev` 存在 DNS 污染与 TLS 重置，生产端点已迁移到 Cloudflare Pages Functions，见 `deploy/pages/README.md`。本目录仅保留 Workers 源码作历史参考，CI 不再部署。
+
 # NovaForge MCP —— Cloudflare Workers 部署
 
 Deno Deploy 已停止接收新客户（无法创建新组织），远程端点改由 Cloudflare Workers 托管。

@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>NovaForge MCP</title>
+<style>body{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;max-width:720px;margin:64px auto;padding:0 20px;color:#1f2328;line-height:1.7}
+code{background:#f2f3f5;padding:2px 6px;border-radius:4px;font-size:13px}
+pre{background:#f7f8fa;border:1px solid #e5e7eb;border-radius:8px;padding:14px;overflow:auto;font-size:13px}</style></head>
+<body>
+<h1>NovaForge MCP</h1>
+<p>远程 MCP 服务端点（Cloudflare Pages Functions 托管，强制鉴权）。</p>
+<ul>
+<li><code>POST /mcp</code> — MCP JSON-RPC 入口（需 <code>Authorization: Bearer nf1.…</code>）</li>
+<li><code>GET /healthz</code> — 健康检查</li>
+<li><code>POST /v1/ai/sign</code> — 由 NovaForge 客户端换取令牌</li>
+<li><code>GET /v1/whoami</code> — 令牌归属查询</li>
+<li><code>POST /v1/ai/revoke</code> — 吊销令牌</li>
+</ul>
+<pre>{
+  "mcpServers": {
+    "novaforge": {
+      "url": "https://novaforge-mcp.pages.dev/mcp",
+      "headers": { "Authorization": "Bearer nf1.&lt;由客户端换签获得&gt;" }
+    }
+  }
+}</pre>
+</body></html>

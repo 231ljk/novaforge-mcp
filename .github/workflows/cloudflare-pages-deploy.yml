@@ -1,0 +1,201 @@
+name: Deploy remote MCP (Cloudflare Pages)
+
+# Pages 取代 Workers：本机 / 部分网络对 *.workers.dev 存在 DNS 与 TLS 阻断，
+# 而 *.pages.dev 可达，因此远程 MCP 端点改由 Cloudflare Pages Functions 承载。
+# 密钥与 KV 绑定在 Pages 项目环境变量中维护，工作流只负责上传产物并做鉴权探针。
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "deploy/pages/**"
+      - ".github/workflows/cloudflare-pages-deploy.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: deploy/pages
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Check API token
+        id: tok
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -z "${CLOUDFLARE_API_TOKEN}" ] || [ -z "${CLOUDFLARE_ACCOUNT_ID}" ]; then
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::CLOUDFLARE_API_TOKEN / CLOUDFLARE_ACCOUNT_ID 未配置，本次跳过 Pages 部署。请在仓库 Settings > Secrets and variables > Actions 补齐（Token 需含 Cloudflare Pages: Edit 权限）。"
+          else
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Setup Node
+        if: steps.tok.outputs.present == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Verify token
+        id: verify
+        if: steps.tok.outputs.present == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          code=$(curl -s -o verify.json -w "%{http_code}" --max-time 30 \
+            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            https://api.cloudflare.com/client/v4/user/tokens/verify)
+          echo "http=$code"
+          cat verify.json | head -c 400
+          echo
+          if [ "$code" != "200" ]; then
+            echo "::error::CLOUDFLARE_API_TOKEN 无效或已撤销（HTTP $code），请重新生成后更新 Secret。"
+            exit 1
+          fi
+
+      - name: Ensure Pages project
+        if: steps.tok.outputs.present == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          BASE="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects"
+          code=$(curl -s -o proj.json -w "%{http_code}" --max-time 30 \
+            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "$BASE/novaforge-mcp")
+          echo "get project http=$code"
+          if [ "$code" = "404" ]; then
+            ccode=$(curl -s -o create.json -w "%{http_code}" --max-time 30 -X POST \
+              -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+              -H "content-type: application/json" \
+              -d '{"name":"novaforge-mcp","production_branch":"main"}' \
+              "$BASE")
+            echo "create project http=$ccode"
+            cat create.json | head -c 400
+            echo
+            if [ "$ccode" != "200" ] && [ "$ccode" != "201" ]; then
+              echo "::error::Pages 项目创建失败（HTTP $ccode）。请确认 Token 具备 Cloudflare Pages: Edit 权限。"
+              exit 1
+            fi
+          elif [ "$code" != "200" ]; then
+            echo "::error::读取 Pages 项目失败（HTTP $code）。"
+            exit 1
+          fi
+          echo "PROJECT=novaforge-mcp" >> "$GITHUB_ENV"
+
+      - name: Deploy to Pages
+        id: deploy
+        if: steps.tok.outputs.present == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          # functions/ 是 Pages Functions 源码，public/_worker.js 是预打包产物。
+          # 两者同时存在会冲突，这里移走源码目录，直接上传已打包产物。
+          if [ -d functions ]; then mv functions functions.src; fi
+          set +e
+          npx --yes wrangler@4 pages deploy public \
+            --project-name=novaforge-mcp \
+            --branch=main \
+            --commit-dirty=true 2>&1 | tee deploy.log
+          code=${PIPESTATUS[0]}
+          if [ "$code" -ne 0 ]; then
+            msg=$(grep -iE "error|invalid|authentication|forbidden|not found|permission" deploy.log | tail -n 6 | tr '\n' ' ' | cut -c1-900)
+            echo "::error::wrangler pages deploy 失败(exit $code): $msg"
+            exit "$code"
+          fi
+          grep -Eo "https://[a-zA-Z0-9._-]+\.pages\.dev" deploy.log | sort -u | tee urls.txt || true
+
+      - name: Probe endpoints (auth enforced)
+        id: probe
+        if: steps.tok.outputs.present == 'true' && success()
+        run: |
+          set -u
+          URL="https://novaforge-mcp.pages.dev"
+          sleep 5
+          fail=0
+          say() { echo "$1"; }
+
+          # ---- 1) healthz 公开且声明 auth=required / binding=kv / sign=ready ----
+          H=$(curl -s -o health.json -w "%{http_code}" --max-time 30 "$URL/healthz") || true
+          say "HEALTH http=$H body=$(cat health.json 2>/dev/null | tr -d '\n' | cut -c1-240)"
+          [ "$H" = "200" ] || { echo "::error::healthz 期望 200，实际 $H"; fail=1; }
+          grep -q '"auth"[ ]*:[ ]*"required"' health.json || { echo "::error::healthz 未声明 auth=required"; fail=1; }
+          grep -q '"sign"[ ]*:[ ]*"ready"' health.json || { echo "::error::签名密钥未生效（sign!=ready）"; fail=1; }
+          grep -q '"binding"[ ]*:[ ]*"kv"' health.json || { echo "::warning::healthz 未声明 binding=kv，账号绑定不可用"; }
+
+          # ---- 2) 无令牌必须被拒 ----
+          N=$(curl -s -o noauth.json -w "%{http_code}" --max-time 30 -X POST "$URL/mcp" \
+                -H 'content-type: application/json' \
+                -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}') || true
+          say "NO_TOKEN http=$N body=$(cat noauth.json | tr -d '\n' | cut -c1-160)"
+          [ "$N" = "401" ] || { echo "::error::无令牌期望 401，实际 $N（端点仍是公开可读！）"; fail=1; }
+
+          # ---- 3) 错误令牌必须被拒 ----
+          W=$(curl -s -o wrong.json -w "%{http_code}" --max-time 30 -X POST "$URL/mcp" \
+                -H 'content-type: application/json' -H 'authorization: Bearer nf1.eyJ2IjoxfQ.deadbeef' \
+                -d '{"jsonrpc":"2.0","id":2,"method":"tools/list"}') || true
+          say "BAD_TOKEN http=$W body=$(cat wrong.json | tr -d '\n' | cut -c1-160)"
+          [ "$W" = "401" ] || { echo "::error::错误令牌期望 401，实际 $W"; fail=1; }
+
+          # ---- 4) 换签名接口 ----
+          S=$(curl -s -o sign.json -w "%{http_code}" --max-time 30 -X POST "$URL/v1/ai/sign" \
+                -H 'content-type: application/json' \
+                -d '{"email":"ci-pages-probe@example.com","deviceId":"ci-pages-probe-0001","deviceName":"GitHub Actions"}' ) || true
+          say "SIGN http=$S body=$(cat sign.json | tr -d '\n' | cut -c1-240)"
+          [ "$S" = "200" ] || { echo "::error::换签名期望 200，实际 $S"; fail=1; }
+          TOKEN=$(grep -o '"token"[ ]*:[ ]*"[^"]*"' sign.json | cut -d'"' -f4)
+          AIID=$(grep -o '"aiId"[ ]*:[ ]*"[^"]*"' sign.json | cut -d'"' -f4)
+          BIND=$(grep -o '"binding"[ ]*:[ ]*"[^"]*"' sign.json | cut -d'"' -f4)
+          say "AI=$AIID BINDING=$BIND TOKEN=${TOKEN:0:24}..."
+
+          # ---- 5) 正确令牌可调用工具 ----
+          ok_body='{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"skill.list","arguments":{}}}'
+          L=$(curl -s -o list.json -w "%{http_code}" --max-time 40 -X POST "$URL/mcp" \
+                -H 'content-type: application/json' -H "authorization: Bearer $TOKEN" -d "$ok_body") || true
+          say "WITH_TOKEN http=$L body=$(cat list.json | tr -d '\n' | cut -c1-200)"
+          [ "$L" = "200" ] || { echo "::error::带令牌期望 200，实际 $L"; fail=1; }
+
+          # ---- 6) 令牌归属可查 ----
+          I=$(curl -s -o who.json -w "%{http_code}" --max-time 30 "$URL/v1/whoami" \
+                -H "authorization: Bearer $TOKEN") || true
+          say "WHOAMI http=$I body=$(cat who.json | tr -d '\n' | cut -c1-200)"
+          [ "$I" = "200" ] || { echo "::error::/v1/whoami 期望 200，实际 $I"; fail=1; }
+
+          echo "ENDPOINT $URL health=$H noToken=$N badToken=$W sign=$S list=$L whoami=$I ai=${AIID:-none} binding=${BIND:-none}"
+          echo "probe_ai=$AIID" >> "$GITHUB_OUTPUT"
+          [ "$fail" = "0" ] || exit 1
+
+      - name: Cleanup probe binding
+        if: always() && steps.tok.outputs.present == 'true' && steps.probe.outputs.probe_ai != ''
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -u
+          KV_NS="9a947591e05b4614946caf56b67cbc5b"
+          AI="${{ steps.probe.outputs.probe_ai }}"
+          for k in "em:ci-pages-probe@example.com" "ai:$AI" "revoke:$AI"; do
+            enc=$(python3 -c "import sys,urllib.parse;print(urllib.parse.quote(sys.argv[1],safe=''))" "$k")
+            code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 30 -X DELETE \
+              -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+              "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/storage/kv/namespaces/$KV_NS/values/$enc")
+            echo "delete $k => $code"
+          done
+
+      - name: Probe summary
+        if: always() && steps.tok.outputs.present == 'true'
+        run: |
+          echo "### Cloudflare Pages MCP 部署与鉴权探针" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          cat health.json noauth.json wrong.json sign.json list.json who.json 2>/dev/null | cut -c1-500 >> "$GITHUB_STEP_SUMMARY" || true
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
