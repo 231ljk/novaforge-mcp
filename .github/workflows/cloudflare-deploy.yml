@@ -102,41 +102,14 @@ jobs:
         run: |
           URL="https://novaforge-mcp.${WORKERS_SUBDOMAIN}.workers.dev"
           H=$(curl -s -o health.json -w "%{http_code}" --max-time 30 "$URL/healthz") || true
-          L=$(curl -s -o list.json -w "%{http_code}" --max-time 30 -X POST "$URL/mcp" \
-            -H 'content-type: application/json' \
-            -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"skill.list","arguments":{}}}') || true
-          R=$(curl -s -o get.json -w "%{http_code}" --max-time 30 -X POST "$URL/mcp" \
-            -H 'content-type: application/json' \
-            -d '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"skill.get","arguments":{"name":"novaforge-ha-integration"}}}') || true
+          L=$(curl -s -o list.json -w "%{http_code}" --max-time 30 -X POST "$URL/mcp" -H 'content-type: application/json' -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"skill.list","arguments":{}}}') || true
+          R=$(curl -s -o get.json -w "%{http_code}" --max-time 30 -X POST "$URL/mcp" -H 'content-type: application/json' -d '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"skill.get","arguments":{"name":"novaforge-ha-integration"}}}') || true
           echo "health=$H"; cat health.json; echo
           echo "list=$L"; head -c 400 list.json; echo
-          python3 - "$URL" "$H" "$L" "$R" <<'PY' || true
-import json, sys
-url, h, l, r = sys.argv[1:5]
-def load(p):
-    try:
-        return json.load(open(p, encoding='utf-8'))
-    except Exception:
-        return {}
-d = load('list.json')
-txt = (d.get('result', {}) or {}).get('content') or []
-names, cnt = [], None
-if txt and isinstance(txt, list):
-    inner = txt[0].get('text', '') if isinstance(txt[0], dict) else ''
-    try:
-        obj = json.loads(inner)
-        names = obj.get('skills') or obj.get('names') or []
-        cnt = obj.get('count')
-    except Exception:
-        pass
-g = load('get.json')
-gt = ((g.get('result', {}) or {}).get('content') or [{}])
-gtext = gt[0].get('text', '') if gt and isinstance(gt[0], dict) else ''
-print('skill_count=%s names=%s' % (cnt, ','.join(map(str, names[:5]))))
-print('skill_get_len=%s first=%s' % (len(gtext), gtext.splitlines()[0][:80] if gtext else ''))
-print('::notice::ENDPOINT %s health=%s list=%s get=%s count=%s names=%s getlen=%s' % (
-    url, h, l, r, cnt, ','.join(map(str, names[:5])), len(gtext)))
-PY
+          CNT=$(jq -r '.result.content[0].text | fromjson | .count' list.json 2>/dev/null || echo na)
+          NAMES=$(jq -r '.result.content[0].text | fromjson | (.skills // .names // []) | .[0:5] | map(tostring) | join(",")' list.json 2>/dev/null || echo na)
+          GETLEN=$(jq -r '.result.content[0].text | length' get.json 2>/dev/null || echo na)
+          echo "::notice::ENDPOINT $URL health=$H list=$L get=$R count=$CNT names=$NAMES getlen=$GETLEN"
 
       - name: Summary
         if: always()
